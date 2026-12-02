@@ -37,6 +37,10 @@ h1 .mark{width:12px;height:12px;border-radius:50%;background:var(--done)}
 .dot.done{background:var(--done)}
 .dot.paused{background:var(--paused)}
 .tools{margin-inline-start:auto;display:flex;align-items:center;gap:12px}
+.status{font-size:13px;padding:4px 10px;border-radius:8px;background:var(--soft);color:var(--ink);max-width:420px}
+.status.warn{background:#fbefe6;color:#8a4a1c}
+.status.busy{color:var(--mute)}
+button:disabled{opacity:.6;cursor:wait}
 .updated{font-size:13px;color:var(--mute);white-space:nowrap}
 button{font:inherit;font-size:15px;color:#fff;background:var(--ink);border:0;border-radius:10px;
   min-height:44px;padding:0 16px;cursor:pointer;display:flex;align-items:center;gap:6px}
@@ -69,7 +73,7 @@ main{flex:1;display:flex;min-height:620px;position:relative}
 .legend li{display:flex;align-items:center;gap:8px}
 .legend .ln{width:18px;height:3px;border-radius:2px;background:var(--branch)}
 .sample{position:absolute;right:max(3vw,14px);bottom:22px;font-size:13px;color:var(--mute);z-index:2}
-.emptymsg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:17px}
+.emptymsg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:17px;text-align:center}
 
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
   background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;
@@ -161,6 +165,7 @@ main{flex:1;display:flex;min-height:620px;position:relative}
   <h1><span class="mark" aria-hidden="true"></span>Vibe Tree</h1>
   <ul class="summary" id="summary" aria-label="현황 요약"></ul>
   <div class="tools">
+    <span class="status" id="status" role="status" hidden></span>
     <span class="updated" id="updated"></span>
     <button id="refresh" type="button" aria-label="새로고침">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
@@ -179,7 +184,7 @@ main{flex:1;display:flex;min-height:620px;position:relative}
     <li><span class="dot paused"></span>멈춤</li>
     <li><span class="ln"></span>부모 → 자식 가지</li>
   </ul>
-  <span class="sample">가짜 데이터로 보는 디자인 미리보기</span>
+  <span class="sample" id="sampleNote" hidden>예시 데이터로 보는 화면이에요</span>
 </main>
 
 <section id="branchView" hidden aria-label="프로그램 가지">
@@ -214,7 +219,7 @@ main{flex:1;display:flex;min-height:620px;position:relative}
 
 <script>
 {
-// ---------- 가짜 데이터 (1~3단계용, 5단계에서 GitHub 데이터로 바뀜) ----------
+// ---------- 예시 데이터 (실제 데이터를 못 불러올 때 '예시로 보기'에서만 써요) ----------
 // repo = 저장소 이름, parent = parent- 태그에 적힌 부모 저장소 이름 (없으면 ORIGIN에서 바로)
 // versions = [Release 태그, 날짜, 추가 정보], 첫 줄 v0.0.0.0이 씨앗(= 기획서 자리)
 //   메인 가지: '1.2.0.0'   곁가지: '1.1.0.0-filter.1' (1.1.0.0에서 갈라진 filter 가지의 1번째)
@@ -223,8 +228,10 @@ main{flex:1;display:flex;min-height:620px;position:relative}
 //     merges          : '## 합친 가지' 아래 가지이름들 (이 메인 버전에서 곁가지를 합침)
 //     abandoned       : '## 포기' 아래 이유 (곁가지를 포기하고 멈춤)
 // plan = 씨앗 Release 설명 = 개발 전에 먼저 쓰는 기획서 (요약 · 핵심 기능 · 기획서 링크)
-const OWNER = 'your-github-id';   // 5단계에서 실제 GitHub 아이디로 바뀜
-const PROGRAMS = [
+// 실제 데이터: tree.json(등록 목록) + 각 저장소의 vibe-tree.json (README 참고)
+const OWNER_DEFAULT = 'PAPEPORA';   // tree.json을 못 찾을 때 쓰는 GitHub 아이디
+let OWNER = OWNER_DEFAULT;
+const SAMPLE = [
   {repo:'vibe-project-hub', name:'바이브 코딩 프로젝트 모아보기', status:'done', parent:null,
    plan:{summary:'흩어져 있는 바이브 코딩 결과물을 한 화면에서 카드로 모아 본다.',
          features:['프로젝트 카드 목록','출처별 필터','카드에서 바로 사이트 열기'], url:null},
@@ -274,12 +281,22 @@ const PROGRAMS = [
          features:['날짜별 지출 입력','월 합계','분류별 색'], url:null},
    versions:[['0.0.0.0','2026-11-25'],
      ['0.1.0.0','2026-11-30',{add:['날짜별 지출 입력 (첫 시험 버전)']}]]},
-].map(p => ({...p,
-               hasSeed:p.versions.some(v => v[0] === '0.0.0.0'),
-               start:p.versions[0][1],                  // 시작 날짜 = 씨앗 Release 날짜 (씨앗이 없으면 첫 버전 날짜)
-               latest:p.versions.filter(v => !v[0].includes('-')).at(-1)[0]}));   // 최신 = 메인 가지의 마지막 버전
-// 바이브 코딩을 시작하기로 결심한 순간 (나무의 ORIGIN). 첫 프로그램보다 앞서야 해요.
-const ORIGIN = '2026-05-20';
+];
+const SAMPLE_ORIGIN = '2026-05-20';
+
+// 프로그램 정리: 시작 날짜, 최신 버전, 씨앗 여부 계산
+function prepare(list){
+  return list.map(p => {
+    const vs = [...p.versions].sort((a, b) => toTime(a[1]) - toTime(b[1]));
+    const mains = vs.filter(v => !v[0].includes('-') && v[0] !== '0.0.0.0');
+    return {...p, versions:vs,
+      hasSeed:vs.some(v => v[0] === '0.0.0.0'),
+      start:vs[0][1],                                       // 시작 날짜 = 씨앗 날짜 (씨앗이 없으면 첫 버전 날짜)
+      latest:mains.length ? mains.at(-1)[0] : '0.0.0.0'};   // 최신 = 메인 가지의 마지막 버전
+  });
+}
+let PROGRAMS = [];
+let ORIGIN = SAMPLE_ORIGIN;   // 바이브 코딩을 시작하기로 결심한 순간 (tree.json의 origin)
 const STATUS = {active:'개발 중', done:'완성', paused:'멈춤'};
 const COLOR  = {active:'#9ccf6c', done:'#2f5d3a', paused:'#9a9c9e'};
 const EDGE   = {active:'#6da443', done:'#1d3d25', paused:'#76797c'};   // 테두리는 같은 색의 짙은 톤
@@ -287,7 +304,7 @@ const COL_MIN = 110;   // 프로그램 한 줄(열)의 최소 너비
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const toTime = s => new Date(s.length <= 10 ? s + 'T00:00:00' : s).getTime();  // '2026-11-30' 또는 '2026-11-30T14:20:00'
+const toTime = s => new Date(String(s).length <= 10 ? s + 'T00:00:00' : s).getTime();  // '2026-11-30' 또는 '2026-11-30T14:20:00'
 
 function splitName(n){
   if (n.length <= 10) return [n];
@@ -353,19 +370,22 @@ function summary(){
     `<li><span class="dot ${s}"></span>${STATUS[s]} <b>${count(s)}</b></li>`).join('');
 }
 
-function render(){
+function render(failed = loadFailed){
 
   const fig = $('fig'), svg = $('tree');
   fig.querySelector('.emptymsg')?.remove();
   if (!PROGRAMS.length){
     svg.innerHTML = '';
-    fig.insertAdjacentHTML('beforeend', '<div class="emptymsg">아직 등록된 프로그램이 없어요</div>');
+    fig.insertAdjacentHTML('beforeend', failed
+      ? '<div class="emptymsg"><div>나무를 불러오지 못했어요<br><button class="chip" type="button" id="trySample" style="margin-top:12px">예시 데이터로 보기</button></div></div>'
+      : '<div class="emptymsg">아직 등록된 프로그램이 없어요</div>');
+    $('trySample')?.addEventListener('click', useSample);
     return;
   }
 
   const {root, order} = buildTree(PROGRAMS);
   const n = order.length;
-  const L = 60, R = 90, T = 56, B = 110;               // 여백 (왼쪽은 시간 눈금 자리)
+  const L = 78, R = 90, T = 56, B = 110;               // 여백 (왼쪽은 시간 눈금 자리)
   const W = Math.max(fig.clientWidth, L + R + n * COL_MIN);
   const H = Math.max(fig.clientHeight, 600);
   const innerW = W - L - R;
@@ -416,7 +436,7 @@ function render(){
   // 구슬 + 이름표
   const nodes = order.map(p => {
     const v = p.versions.length;
-    const latest = 'v' + p.latest;
+    const latest = p.latest === '0.0.0.0' ? '씨앗만 있음' : 'v' + p.latest;
     const name = splitName(p.name);
     const lx = p.x + p.r + 13;                       // 이름표는 구슬 오른쪽 (가지는 위아래로만 지나감)
     const ty = p.y - (17 * name.length) / 2 + 8;
@@ -435,8 +455,87 @@ function render(){
   svg.innerHTML = defs + grid + branches + rootArt + nodes;
 }
 
-function stamp(){
-  $('updated').textContent = '마지막 갱신 ' + new Date().toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+function stamp(t){
+  $('updated').textContent = t ? '마지막 갱신 ' + new Date(t).toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+}
+
+// ---------- 실제 데이터 불러오기 ----------
+const RAW = (owner, repo, file, bust) =>
+  `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/HEAD/${file}${bust ? '?t=' + Date.now() : ''}`;
+const CACHE_KEY = 'vibeTree.cache.v1';
+async function getJSON(url){
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch(url, {signal:ctl.signal, cache:'no-store'});
+    if (!r.ok) throw new Error(r.status === 404 ? '파일이 없어요' : 'HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+// vibe-tree.json 한 개 → 화면에서 쓰는 모양으로 (모르는 값은 버리고, 글자는 글자로만)
+const str = x => typeof x === 'string' ? x : '';
+const strs = a => Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+function fromFile(repo, j){
+  if (!j || !Array.isArray(j.versions)) throw new Error('versions가 없어요');
+  const versions = j.versions.filter(v => v && typeof v.v === 'string' && /^\d+\.\d+\.\d+\.\d+(-[a-z0-9-]+\.\d+)?$/.test(v.v) && !isNaN(toTime(str(v.date))))
+    .map(v => [v.v, v.date, {add:strs(v.add), fix:strs(v.fix), imp:strs(v.imp), merges:strs(v.merges), abandoned:str(v.abandoned) || undefined}]);
+  if (!versions.length) throw new Error('버전이 하나도 없어요');
+  const plan = j.plan && typeof j.plan === 'object'
+    ? {summary:str(j.plan.summary), features:strs(j.plan.features), url:/^https:\/\//.test(str(j.plan.url)) ? j.plan.url : null} : null;
+  return {repo, name:str(j.name) || repo, status:STATUS[j.status] ? j.status : 'active',
+          parent:str(j.parent) || null, plan, versions};
+}
+async function loadTree(bust){
+  let cfg;
+  try { cfg = await getJSON('tree.json' + (bust ? '?t=' + Date.now() : '')); }      // GitHub Pages에서는 같은 저장소의 파일
+  catch { cfg = await getJSON(RAW(OWNER_DEFAULT, 'vibe-tree', 'tree.json', bust)); }
+  const owner = str(cfg.owner) || OWNER_DEFAULT;
+  const repos = strs(cfg.programs);
+  const got = await Promise.allSettled(repos.map(r => getJSON(RAW(owner, r, 'vibe-tree.json', bust)).then(j => fromFile(r, j))));
+  const programs = [], failed = [];
+  got.forEach((g, i) => g.status === 'fulfilled' ? programs.push(g.value) : failed.push(`${repos[i]} (${g.reason?.message || '실패'})`));
+  if (repos.length && !programs.length) throw new Error('프로그램을 하나도 못 불러왔어요');
+  return {owner, origin:str(cfg.origin) || null, programs, failed, savedAt:Date.now()};
+}
+let mode = 'live', loadFailed = false;   // live 실제 데이터 · sample 예시 데이터
+function apply(data){
+  loadFailed = false;
+  OWNER = data.owner; ORIGIN = data.origin || (data.programs[0]?.versions[0]?.[1]) || SAMPLE_ORIGIN;
+  PROGRAMS = prepare(data.programs.filter(p => p.versions?.length));
+  $('sampleNote').hidden = mode !== 'sample';
+  summary();
+  if (current){ current = PROGRAMS.find(p => p.repo === current.repo) || null; }
+  route();
+  stamp(data.savedAt);
+}
+function setStatus(text, kind){
+  const el = $('status'); el.textContent = text; el.className = 'status ' + (kind || ''); el.hidden = !text;
+}
+async function refresh(bust){
+  setStatus('불러오는 중...', 'busy');
+  $('refresh').disabled = true;
+  try {
+    const data = await loadTree(bust);
+    mode = 'live'; apply(data);
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch {}
+    setStatus(data.failed.length ? `일부를 못 불러왔어요: ${data.failed.join(', ')}` : '', data.failed.length ? 'warn' : '');
+    return true;
+  } catch (err){
+    const cached = readCache();
+    if (cached){ mode = 'live'; apply(cached); setStatus('불러오기 실패: 저장된 마지막 나무를 보여줘요. 잠시 후 다시 시도하세요.', 'warn'); }
+    else { setStatus('불러오기 실패: 잠시 후 다시 시도하세요.', 'warn'); showEmpty(true); }
+    return false;
+  } finally { $('refresh').disabled = false; }
+}
+function readCache(){ try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); return c && Array.isArray(c.programs) ? c : null; } catch { return null; } }
+function showEmpty(failed){
+  loadFailed = failed; PROGRAMS = []; summary(); current = null;
+  $('branchView').hidden = true; $('treeView').hidden = false;
+  render(failed);
+}
+function useSample(){
+  mode = 'sample';
+  apply({owner:OWNER_DEFAULT, origin:SAMPLE_ORIGIN, programs:SAMPLE, failed:[], savedAt:null});
+  setStatus('예시 데이터를 보고 있어요', 'warn');
 }
 
 let toastTimer;
@@ -719,11 +818,13 @@ $('tree').addEventListener('keydown', e => {
 });
 $('refresh').addEventListener('click', () => {
   const b = $('refresh'); b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
-  summary(); current ? drawBranch() : render(); stamp(); toast('새로 불러왔어요 (지금은 가짜 데이터)');
+  refresh(true).then(ok => ok && toast('새로 불러왔어요'));
 });
 
 const figRO = new ResizeObserver(() => { if (!current) render(); }); figRO.observe($('fig'));
-summary(); stamp(); route();
+// 시작: 저장된 나무를 바로 보여주고, 뒤에서 새로 불러오기
+{ const c = readCache(); if (c) apply(c); else showEmpty(false); }
+refresh(false);
 }
 </script>
 </body>
