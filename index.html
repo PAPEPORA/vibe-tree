@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Tree</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 담백하고 단정한 작업 도구, 장식은 절반만
+IDEA: 생명의 진화 나무(계통수) — origin에서 프로그램들이 가지를 치며 위로 진화한다
+PICTURE: 흰 바탕을 채우는 나무, 갈색 가지와 단색 구슬
+COLOUR and TYPE: 흰 바탕, 검정 글자, 가지 다크 브라운 #4a3222, 개발 중 연녹색 #9ccf6c, 완성 짙은 숲색 #2f5d3a, 멈춤 회색 #9a9c9e; Inter + Noto Sans KR
+LAYOUT: 위쪽 얇은 띠(제목·현황·새로고침), 아래 전부 나무, 왼쪽 시간 눈금, 구석에 범례
+*/
+:root{
+  color-scheme:light;
+  --bg:#ffffff;--soft:#f6f6f4;--line:#e8e8e5;--ink:#1f2326;--mute:#7a8086;
+  --branch:#4a3222;
+  --active:#9ccf6c;--done:#2f5d3a;--paused:#9a9c9e;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:18px max(4vw,16px);border-bottom:1px solid var(--line)}
+h1{margin:0;font:700 clamp(22px,2.6vw,28px)/1.05 Inter,"Noto Sans KR",sans-serif;letter-spacing:-.02em;color:var(--ink);
+  display:flex;align-items:center;gap:10px}
+h1 .mark{width:12px;height:12px;border-radius:50%;background:var(--done)}
+.summary{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.summary li{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--soft);font-size:14px;white-space:nowrap}
+.summary b{font:600 16px Inter,sans-serif;font-variant-numeric:tabular-nums}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.dot.active{background:var(--active)}
+.dot.done{background:var(--done)}
+.dot.paused{background:var(--paused)}
+.tools{margin-inline-start:auto;display:flex;align-items:center;gap:12px}
+.updated{font-size:13px;color:var(--mute);white-space:nowrap}
+button{font:inherit;font-size:15px;color:#fff;background:var(--ink);border:0;border-radius:10px;
+  min-height:44px;padding:0 16px;cursor:pointer;display:flex;align-items:center;gap:6px}
+button:hover{background:#3a4045}
+button:focus-visible,.orb:focus-visible{outline:2px solid var(--done);outline-offset:3px}
+button.spin svg{animation:spin .8s linear}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+main{flex:1;display:flex;min-height:620px;position:relative}
+.fig{flex:1;overflow:auto hidden;position:relative}
+.fig>svg{display:block}
+.branch{fill:none;stroke:var(--branch);stroke-linecap:round}
+.grid{stroke:var(--line);stroke-width:1}
+.tick{fill:var(--mute);font:500 12px Inter,"Noto Sans KR",sans-serif}
+.now{stroke:var(--branch);stroke-dasharray:3 5;opacity:.6}
+.nowlbl{fill:var(--branch);font:600 12px Inter,"Noto Sans KR",sans-serif}
+.rootlbl{fill:var(--ink);font:600 12px Inter,sans-serif;text-anchor:middle;letter-spacing:.14em}
+.orb{cursor:pointer;outline:none}
+.orb .core{transition:transform .2s;transform-box:fill-box;transform-origin:center}
+.orb:hover .core,.orb:focus-visible .core{transform:scale(1.45)}
+.orb .core{transition:transform .22s cubic-bezier(.3,1.5,.6,1)}
+.hit{fill:transparent}
+.orb.active .ring{animation:ripple 2.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ripple{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(1.7)}}
+.lbl{fill:var(--ink);font:500 14px "Noto Sans KR",sans-serif;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.ver{fill:var(--mute);font:500 12px Inter,sans-serif;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+
+.legend{position:absolute;left:max(3vw,14px);bottom:14px;margin:0;padding:8px 12px;list-style:none;z-index:2;max-width:calc(100% - 28px);
+  background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:10px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend .ln{width:18px;height:3px;border-radius:2px;background:var(--branch)}
+.sample{position:absolute;right:max(3vw,14px);bottom:22px;font-size:13px;color:var(--mute);z-index:2}
+.emptymsg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:17px}
+
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+  background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;
+  font-size:15px;transition:.25s;z-index:5;max-width:calc(100vw - 32px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---- 가지 화면 ---- */
+#branchView{flex:1;display:flex;flex-direction:column;min-height:620px}
+[hidden]{display:none!important}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px max(4vw,16px);border-bottom:1px solid var(--line)}
+.back{background:var(--soft);color:var(--ink);font-size:14px}
+.back:hover{background:var(--line)}
+.bar h2{margin:0;font:700 clamp(20px,2.4vw,26px)/1.2 "Noto Sans KR",sans-serif;letter-spacing:-.01em}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
+.badge.active{background:#eef7e6;color:#3f6b22}.badge.done{background:#e3ece5;color:#1d3d25}.badge.paused{background:#efefef;color:#55595d}
+.gh{margin-inline-start:auto;color:var(--ink);font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;
+  padding:8px 12px;border:1px solid var(--line);border-radius:10px;min-height:40px}
+.gh:hover{background:var(--soft)}
+.stage{flex:1;display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);position:relative}
+.seedcard{padding:28px 24px 28px max(4vw,16px);border-right:1px solid var(--line);align-self:stretch}
+.seedcard .kicker{font:600 12px Inter,sans-serif;letter-spacing:.14em;color:var(--branch);margin:0 0 4px}
+.seedcard .date{font:500 14px Inter,"Noto Sans KR",sans-serif;color:var(--mute);margin:0 0 20px}
+.seedcard h3{font-size:13px;font-weight:700;color:var(--mute);margin:18px 0 6px}
+.seedcard p{margin:0;font-size:15px}
+.seedcard ul{margin:0;padding-inline-start:18px;font-size:15px}
+.seedcard li+li{margin-top:2px}
+.noseed{margin-top:10px;padding:14px;border:1px dashed #cfc6bd;border-radius:10px;display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.noseed b{color:var(--ink);font-size:15px}
+.planlink{display:inline-flex;align-items:center;margin-top:16px;min-height:40px;padding:0 14px;border-radius:10px;
+  background:var(--ink);color:#fff;text-decoration:none;font-size:14px}
+.planlink:hover{background:#3a4045}
+/* ---- 미리보기 상자 (나무위키 각주처럼, 포인터를 올리면 그 자리에 뜸) ---- */
+.tip{position:absolute;z-index:20;width:max-content;max-width:min(300px,calc(100vw - 24px));padding:12px 14px;
+  background:#fff;border:1px solid #d9d4cf;border-radius:8px;box-shadow:0 6px 24px rgba(31,35,38,.12);
+  font-size:14px;line-height:1.5;pointer-events:auto}
+.tip::after{content:"";position:absolute;left:var(--ax,50%);width:10px;height:10px;background:#fff;
+  border:1px solid #d9d4cf;transform:translateX(-50%) rotate(45deg)}
+.tip.above::after{bottom:-6px;border-top:0;border-left:0}
+.tip.below::after{top:-6px;border-bottom:0;border-right:0}
+.tip .th{display:flex;align-items:center;gap:8px;font:600 14px Inter,"Noto Sans KR",sans-serif;margin-bottom:2px}
+.tip .th i{width:10px;height:10px;border-radius:50%;flex:none}
+.tip .meta{color:var(--mute);font-size:12px;margin-bottom:8px}
+.tip h4{margin:8px 0 2px;font-size:12px;font-weight:700;color:var(--mute)}
+.tip ul{margin:0;padding-inline-start:16px}
+.tip .note{margin-top:8px;font-size:13px;color:#5a4a3c}
+.tip .note.bad{color:#b0443a}
+.rel{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;min-height:32px;padding:0 10px;border-radius:8px;background:var(--soft);color:var(--ink)}
+.chip:hover{background:var(--line)}
+.chip .dot{width:8px;height:8px}
+.none{color:var(--mute);font-size:14px}
+.bfig{overflow:hidden;position:relative;min-height:320px}
+.bfig>svg{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.bfig>svg.dragging{cursor:grabbing}
+.panhint{position:absolute;top:10px;left:12px;margin:0;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.9);font-size:12px;color:var(--mute);pointer-events:none;z-index:1}
+#branch:focus{outline:none}
+.recenter{position:absolute;top:8px;right:14px;z-index:2;min-height:36px;font-size:13px;background:var(--soft);color:var(--ink)}
+.recenter:hover{background:var(--line)}
+.vorb{cursor:pointer;outline:none}
+.vorb .core{transition:transform .22s cubic-bezier(.3,1.5,.6,1);transform-box:fill-box;transform-origin:center}
+.vorb:hover .core,.vorb:focus-visible .core{transform:scale(1.4)}
+.vorb:focus-visible .core{stroke-width:4}
+.vorb.latest .ring{animation:ripple 2.8s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.vlbl{fill:var(--ink);font:600 13px Inter,sans-serif;text-anchor:middle;font-variant-numeric:tabular-nums}
+.vdate{fill:var(--mute);font:500 11px Inter,sans-serif;text-anchor:middle;font-variant-numeric:tabular-nums}
+.vlbl.side{font-weight:500;font-size:12px;fill:#5a4a3c}
+.brlbl{fill:var(--mute);font:500 11px Inter,"Noto Sans KR",sans-serif}
+.seedlbl{fill:var(--branch);font:600 11px Inter,sans-serif;text-anchor:middle;letter-spacing:.14em}
+.blegend{position:absolute;right:max(3vw,14px);bottom:14px;margin:0;padding:8px 12px;list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;
+  font-size:13px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:10px;max-width:calc(100% - 28px)}
+.blegend li{display:flex;align-items:center;gap:6px}
+.blegend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+@media(max-width:900px){
+  .stage{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(320px,1fr)}
+  .seedcard{border-right:0;border-bottom:1px solid var(--line);padding:20px max(4vw,16px)}
+  .gh{margin-inline-start:0}
+}
+@media(max-width:900px){.sample{display:none}.legend{left:auto;right:14px}}
+@media(max-width:600px){
+  .tools{margin-inline-start:0;width:100%;justify-content:space-between}
+  .sample{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="mark" aria-hidden="true"></span>Vibe Tree</h1>
+  <ul class="summary" id="summary" aria-label="현황 요약"></ul>
+  <div class="tools">
+    <span class="updated" id="updated"></span>
+    <button id="refresh" type="button" aria-label="새로고침">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      새로고침
+    </button>
+  </div>
+</header>
+
+<main id="treeView">
+  <div class="fig" id="fig">
+    <svg id="tree" role="img" aria-label="프로그램 진화의 나무"></svg>
+  </div>
+  <ul class="legend" aria-label="범례">
+    <li><span class="dot active"></span>개발 중</li>
+    <li><span class="dot done"></span>완성</li>
+    <li><span class="dot paused"></span>멈춤</li>
+    <li><span class="ln"></span>부모 → 자식 가지</li>
+  </ul>
+  <span class="sample">가짜 데이터로 보는 디자인 미리보기</span>
+</main>
+
+<section id="branchView" hidden aria-label="프로그램 가지">
+  <div class="bar">
+    <button class="back" id="back" type="button">← 나무로 돌아가기</button>
+    <h2 id="bName"></h2>
+    <span class="badge" id="bBadge"></span>
+    <a class="gh" id="bGh" href="#" rel="noopener">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      <span id="bGhText"></span>
+    </a>
+  </div>
+  <div class="stage">
+    <aside class="seedcard" id="seed"></aside>
+    <div class="bfig" id="bfig">
+      <p class="panhint">빈 곳을 끌어서 가지를 옮길 수 있어요</p>
+      <button class="recenter" id="recenter" type="button" hidden>제자리로</button>
+      <svg id="branch" role="img" aria-label="버전 가지"></svg>
+    </div>
+    <ul class="blegend" aria-label="버전 구슬 범례">
+      <li><i style="background:#f4b8c5;border:2px solid #d98ea0"></i>기능 추가·대개편</li>
+      <li><i style="background:#c5e3a0;border:2px solid #8fbb63"></i>개선</li>
+      <li><i style="background:#fff;border:2px solid #b8aca1"></i>버그 수정</li>
+      <li><i style="background:#fff;border:2px solid var(--branch);box-shadow:0 0 0 3px #eadfd6"></i>최신</li>
+      <li><span style="color:#b0443a;font-weight:700">×</span>포기한 곁가지</li>
+    </ul>
+  </div>
+</section>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+// ---------- 가짜 데이터 (1~3단계용, 5단계에서 GitHub 데이터로 바뀜) ----------
+// repo = 저장소 이름, parent = parent- 태그에 적힌 부모 저장소 이름 (없으면 ORIGIN에서 바로)
+// versions = [Release 태그, 날짜, 추가 정보], 첫 줄 v0.0.0.0이 씨앗(= 기획서 자리)
+//   메인 가지: '1.2.0.0'   곁가지: '1.1.0.0-filter.1' (1.1.0.0에서 갈라진 filter 가지의 1번째)
+//   추가 정보 = Release 설명에서 읽은 것
+//     add / fix / imp : '## 추가된 기능' · '## 해결된 버그' · '## 개선' 아래 줄들
+//     merges          : '## 합친 가지' 아래 가지이름들 (이 메인 버전에서 곁가지를 합침)
+//     abandoned       : '## 포기' 아래 이유 (곁가지를 포기하고 멈춤)
+// plan = 씨앗 Release 설명 = 개발 전에 먼저 쓰는 기획서 (요약 · 핵심 기능 · 기획서 링크)
+const OWNER = 'your-github-id';   // 5단계에서 실제 GitHub 아이디로 바뀜
+const PROGRAMS = [
+  {repo:'vibe-project-hub', name:'바이브 코딩 프로젝트 모아보기', status:'done', parent:null,
+   plan:{summary:'흩어져 있는 바이브 코딩 결과물을 한 화면에서 카드로 모아 본다.',
+         features:['프로젝트 카드 목록','출처별 필터','카드에서 바로 사이트 열기'], url:null},
+   versions:[['0.0.0.0','2026-06-14'],
+     ['1.0.0.0','2026-06-20',{add:['프로젝트 카드 목록','카드에서 바로 사이트 열기']}],
+     ['1.0.0.1','2026-06-22',{fix:['제목이 긴 카드가 칸 밖으로 넘치던 문제']}],
+     ['1.0.0.1-dark-mode.1','2026-06-26',{add:['어두운 화면 모드'],abandoned:'어두운 바탕에서 카드 색이 잘 안 보여서 멈춤'}],
+     ['1.1.0.0','2026-07-03',{add:['프로젝트 검색창']}],
+     ['1.1.0.0-filter.1','2026-07-08',{add:['출처별 필터 버튼']}],
+     ['1.1.1.0','2026-07-15',{imp:['카드에 마우스를 올리면 살짝 떠오름']}],
+     ['1.1.0.0-filter.2','2026-07-22',{fix:['필터를 두 번 누르면 목록이 비던 문제']}],
+     ['1.2.0.0','2026-08-01',{add:['출처별 필터'],merges:['filter']}],
+     ['1.2.0.1','2026-08-05',{fix:['깃허브만 실패하면 카드가 사라지던 문제']}],
+     ['1.2.0.2','2026-08-19',{fix:['태블릿에서 필터 버튼이 겹치던 문제']}],
+     ['1.2.0.3','2026-09-02',{fix:['새로고침하면 정렬이 풀리던 문제']}]]},
+  {repo:'star-memo', name:'별자리 메모장', status:'paused', parent:null,
+   plan:{summary:'메모를 별로 찍고, 관련 있는 메모끼리 선으로 이어 별자리처럼 정리한다.',
+         features:['메모 별 찍기','메모 잇기','별자리 이름 붙이기'], url:null},
+   versions:[['0.0.0.0','2026-08-02'],
+     ['1.0.0.0','2026-08-09',{add:['메모 별 찍기','메모 잇기']}],
+     ['1.0.1.0','2026-08-24',{imp:['별 크기를 메모 길이에 맞춤']}]]},
+  {repo:'todo-garden', name:'오늘의 할 일 정원', status:'active', parent:'vibe-project-hub',
+   plan:{summary:'할 일을 끝낼 때마다 정원에 꽃이 하나씩 핀다.',
+         features:['할 일 추가·완료','완료하면 꽃 피우기','주간 정원 보기'], url:null},
+   versions:[['0.0.0.0','2026-09-10'],
+     ['1.0.0.0','2026-09-18',{add:['할 일 추가·완료','완료하면 꽃 피우기']}],
+     ['1.1.0.0','2026-10-02',{add:['주간 정원 보기']}],
+     ['1.1.0.1','2026-10-05',{fix:['일요일에 핀 꽃이 다음 주로 넘어가던 문제']}],
+     ['1.1.0.1-bloom-anim.1','2026-10-12',{add:['꽃 피는 애니메이션']}],
+     ['1.2.0.0','2026-10-27',{add:['꽃 피는 애니메이션'],merges:['bloom-anim']}],
+     ['1.2.1.0','2026-11-15',{imp:['할 일 분류마다 꽃 종류를 다르게']}]]},
+  {repo:'word-quiz', name:'단어 카드 퀴즈', status:'active', parent:'star-memo',
+   plan:{summary:'외우고 싶은 단어를 카드로 만들고, 틀린 단어를 더 자주 보여 준다.',
+         features:['단어 카드 만들기','퀴즈 모드','틀린 단어 다시 보기'], url:null},
+   versions:[['0.0.0.0','2026-10-21'],
+     ['1.0.0.0','2026-10-28',{add:['단어 카드 만들기','퀴즈 모드']}],
+     ['1.0.0.1','2026-10-30',{fix:['같은 단어가 연달아 나오던 문제']}],
+     ['1.1.0.0','2026-11-20',{add:['틀린 단어 다시 보기']}],
+     ['1.1.0.0-voice.1','2026-11-26',{add:['단어 읽어 주기']}]]},
+  {repo:'habit-stars', name:'습관 별빛 기록', status:'active', parent:'vibe-project-hub',
+   plan:null,                                  // 씨앗(v0.0.0.0) 없이 바로 시작한 예
+   versions:[
+     ['1.0.0.0','2026-11-08',{add:['습관 등록','하루 체크']}],
+     ['1.0.1.0','2026-11-28',{imp:['연속 기록을 별빛 밝기로 표시']}]]},
+  {repo:'budget-calendar', name:'가계부 달력', status:'active', parent:'todo-garden',
+   plan:{summary:'달력 칸마다 그날 쓴 돈을 적고 한 달 흐름을 본다.',
+         features:['날짜별 지출 입력','월 합계','분류별 색'], url:null},
+   versions:[['0.0.0.0','2026-11-25'],
+     ['0.1.0.0','2026-11-30',{add:['날짜별 지출 입력 (첫 시험 버전)']}]]},
+].map(p => ({...p,
+               hasSeed:p.versions.some(v => v[0] === '0.0.0.0'),
+               start:p.versions[0][1],                  // 시작 날짜 = 씨앗 Release 날짜 (씨앗이 없으면 첫 버전 날짜)
+               latest:p.versions.filter(v => !v[0].includes('-')).at(-1)[0]}));   // 최신 = 메인 가지의 마지막 버전
+// 바이브 코딩을 시작하기로 결심한 순간 (나무의 ORIGIN). 첫 프로그램보다 앞서야 해요.
+const ORIGIN = '2026-05-20';
+const STATUS = {active:'개발 중', done:'완성', paused:'멈춤'};
+const COLOR  = {active:'#9ccf6c', done:'#2f5d3a', paused:'#9a9c9e'};
+const EDGE   = {active:'#6da443', done:'#1d3d25', paused:'#76797c'};   // 테두리는 같은 색의 짙은 톤
+const COL_MIN = 110;   // 프로그램 한 줄(열)의 최소 너비
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toTime = s => new Date(s.length <= 10 ? s + 'T00:00:00' : s).getTime();  // '2026-11-30' 또는 '2026-11-30T14:20:00'
+
+function splitName(n){
+  if (n.length <= 10) return [n];
+  const mid = n.length / 2; let best = -1;
+  for (let i = 0; i < n.length; i++) if (n[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  return best < 0 ? [n] : [n.slice(0, best), n.slice(best + 1)];
+}
+
+// 시간 눈금 만들기: 1일 미만 → 시간, 14일 미만 → 일, 30일 미만 → 주, 1년 미만 → 월, 그 이상 → 년
+function timeTicks(t0, t1){
+  const HOUR = 36e5, DAY = 864e5, span = t1 - t0;
+  const unit = span < DAY ? 'hour' : span < 14 * DAY ? 'day' : span < 30 * DAY ? 'week' : span < 365 * DAY ? 'month' : 'year';
+  const d = new Date(t0), list = [];
+  const md = x => `${x.getMonth() + 1}월 ${x.getDate()}일`;
+  if (unit === 'hour'){ d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); }
+  if (unit === 'day'){ d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); }
+  if (unit === 'week'){ d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); } // 다음 월요일
+  if (unit === 'month'){ d.setHours(0, 0, 0, 0); d.setDate(1); d.setMonth(d.getMonth() + 1); }
+  if (unit === 'year'){ d.setHours(0, 0, 0, 0); d.setMonth(0, 1); d.setFullYear(d.getFullYear() + 1); }
+  for (let i = 0; d.getTime() < t1 && i < 500; i++){
+    let lbl;
+    if (unit === 'hour')  lbl = d.getHours() === 0 ? md(d) : `${d.getHours()}시`;
+    if (unit === 'day')   lbl = md(d);
+    if (unit === 'week')  lbl = `${d.getMonth() + 1}월 ${Math.ceil(d.getDate() / 7)}주`;
+    if (unit === 'month') lbl = d.getMonth() === 0 ? `${d.getFullYear()}년 1월` : `${d.getMonth() + 1}월`;
+    if (unit === 'year')  lbl = `${d.getFullYear()}년`;
+    list.push([d.getTime(), lbl]);
+    if (unit === 'hour')  d.setHours(d.getHours() + 1);
+    if (unit === 'day')   d.setDate(d.getDate() + 1);
+    if (unit === 'week')  d.setDate(d.getDate() + 7);
+    if (unit === 'month') d.setMonth(d.getMonth() + 1);
+    if (unit === 'year')  d.setFullYear(d.getFullYear() + 1);
+  }
+  return {unit, list};
+}
+const fmtDate = t => { const d = new Date(t); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
+
+// 부모-자식 관계로 나무 만들기
+function buildTree(list){
+  const byRepo = Object.fromEntries(list.map(p => [p.repo, {...p, kids:[]}]));
+  const root = {repo:'(root)', kids:[]};
+  Object.values(byRepo).forEach(n => (byRepo[n.parent] || root).kids.push(n)); // 부모를 못 찾으면 뿌리에
+  const sortKids = n => { n.kids.sort((a, b) => toTime(a.start) - toTime(b.start)); n.kids.forEach(sortKids); };
+  sortKids(root);
+  // 열 순서: 자식들 가운데에 부모가 오도록 (가계도처럼 퍼짐)
+  const order = [];
+  const walk = n => {
+    const half = Math.ceil(n.kids.length / 2);
+    n.kids.slice(0, half).forEach(walk);
+    if (n !== root) order.push(n);
+    n.kids.slice(half).forEach(walk);
+  };
+  walk(root);
+  order.forEach((n, i) => n.col = i);
+  const size = n => n.desc = n.kids.reduce((s, k) => s + 1 + size(k), 0);
+  size(root);
+  return {root, order};
+}
+
+function summary(){
+  const count = s => PROGRAMS.filter(p => p.status === s).length;
+  $('summary').innerHTML = Object.keys(STATUS).map(s =>
+    `<li><span class="dot ${s}"></span>${STATUS[s]} <b>${count(s)}</b></li>`).join('');
+}
+
+function render(){
+
+  const fig = $('fig'), svg = $('tree');
+  fig.querySelector('.emptymsg')?.remove();
+  if (!PROGRAMS.length){
+    svg.innerHTML = '';
+    fig.insertAdjacentHTML('beforeend', '<div class="emptymsg">아직 등록된 프로그램이 없어요</div>');
+    return;
+  }
+
+  const {root, order} = buildTree(PROGRAMS);
+  const n = order.length;
+  const L = 60, R = 90, T = 56, B = 110;               // 여백 (왼쪽은 시간 눈금 자리)
+  const W = Math.max(fig.clientWidth, L + R + n * COL_MIN);
+  const H = Math.max(fig.clientHeight, 600);
+  const innerW = W - L - R;
+  const colX = c => L + (c + .5) * innerW / n;
+
+  // 세로 = 시간: 맨 아래가 ORIGIN, 맨 위가 지금
+  const t1 = Date.now();
+  const t0 = Math.min(toTime(ORIGIN), t1 - 36e5);     // ORIGIN이 너무 최근이면 최소 1시간 폭
+  const yB = H - B + 30;                               // ORIGIN 높이
+  const yOf = t => yB - (yB - T) * (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0);
+  const rootX = L + innerW / 2, rootY = yB;
+
+  const maxV = Math.max(...PROGRAMS.map(p => p.versions.length), 1);
+  order.forEach(p => { p.x = colX(p.col); p.y = yOf(toTime(p.start)); p.r = 8 + 7 * p.versions.length / maxV; });
+  root.x = rootX; root.y = rootY;
+
+  // 시간 눈금: ORIGIN~지금 폭에 따라 단위가 바뀜
+  const {unit, list} = timeTicks(t0, t1);
+  let grid = '', lastY = yB;
+  for (const [t, lbl] of list){
+    const y = yOf(t);
+    if (lastY - y < 26 || y - T < 22) continue;        // 촘촘하면 건너뛰기 (ORIGIN·지금 줄과도 안 겹치게)
+    lastY = y;
+    grid += `<line class="grid" x1="${L - 8}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="tick" x="${L - 12}" y="${y + 4}" text-anchor="end">${lbl}</text>`;
+  }
+  grid += `<line class="now" x1="${L - 8}" x2="${W - R}" y1="${T}" y2="${T}"/><text class="nowlbl" x="${L - 12}" y="${T + 4}" text-anchor="end">${unit === 'hour' ? '지금' : '오늘'}</text>`;
+  grid += `<line class="grid" x1="${L - 8}" x2="${W - R}" y1="${yB}" y2="${yB}"/>`;
+
+  // 가지: 부모에서 자식으로 S자 곡선, 후손이 많을수록 굵게
+  let branches = '';
+  const link = (a, b) => {
+    const my = (a.y + b.y) / 2;
+    branches += `<path class="branch" stroke-width="${(2.2 + b.desc * 1.6).toFixed(1)}" d="M${a.x},${a.y} C${a.x},${my} ${b.x},${my} ${b.x},${b.y}"/>`;
+  };
+  const linkAll = p => p.kids.forEach(k => { link(p, k); linkAll(k); });
+  linkAll(root);
+
+  // origin: 단색 점 하나 + 영어 표기
+  const rootArt = `
+    <g aria-hidden="true">
+      <circle cx="${rootX}" cy="${rootY}" r="7" fill="#1f2326"/>
+      <text class="rootlbl" x="${rootX}" y="${rootY + 28}">ORIGIN</text>
+      <text class="ver" x="${rootX}" y="${rootY + 46}" text-anchor="middle">${fmtDate(t0)}</text>
+    </g>`;
+
+  const defs = '';
+
+  // 구슬 + 이름표
+  const nodes = order.map(p => {
+    const v = p.versions.length;
+    const latest = 'v' + p.latest;
+    const name = splitName(p.name);
+    const lx = p.x + p.r + 13;                       // 이름표는 구슬 오른쪽 (가지는 위아래로만 지나감)
+    const ty = p.y - (17 * name.length) / 2 + 8;
+    return `<g class="orb ${p.status}" tabindex="0" role="button" data-repo="${esc(p.repo)}"
+        aria-label="${esc(p.name)}, ${STATUS[p.status]}, 최신 ${latest}, 시작 ${esc(p.start)}">
+      ${p.status === 'active' ? `<circle class="ring" cx="${p.x}" cy="${p.y}" r="${p.r}" fill="none" stroke="${COLOR.active}" stroke-width="2"/>` : ''}
+      <circle class="core" cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${COLOR[p.status]}" stroke="${EDGE[p.status]}" stroke-width="2.5"/>
+      <rect class="hit" x="${p.x - p.r - 8}" y="${Math.min(p.y - p.r, ty - 14) - 6}" width="${p.r * 2 + 18 + Math.max(...name.map(l => l.length * 14), latest.length * 7.5)}" height="${Math.max(p.r * 2, 17 * (name.length + 1) + 4) + 12}"/>
+      <text class="lbl" x="${lx}" y="${ty}">${name.map((l, i) => `<tspan x="${lx}" dy="${i ? 17 : 0}">${esc(l)}</tspan>`).join('')}</text>
+      <text class="ver" x="${lx}" y="${ty + 17 * name.length}">${latest}</text>
+    </g>`;
+  }).join('');
+
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = defs + grid + branches + rootArt + nodes;
+}
+
+function stamp(){
+  $('updated').textContent = '마지막 갱신 ' + new Date().toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+}
+
+let toastTimer;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+// ---------- 가지 화면 ----------
+// 버전 종류: 앞 버전과 비교해 어느 자리가 올랐는지
+function kindOf(prev, cur){
+  const a = prev.split('.').map(Number), b = cur.split('.').map(Number);
+  if (b[0] !== a[0] || b[1] !== a[1]) return 'feature';   // A 대개편, B 기능 추가
+  if (b[2] !== a[2]) return 'improve';                     // C 개선
+  return 'fix';                                            // D 버그 수정
+}
+const KIND = {feature:'기능 추가', improve:'개선', fix:'버그 수정'};
+const byRepo = repo => PROGRAMS.find(p => p.repo === repo);
+const chip = p => `<button class="chip" type="button" data-go="${esc(p.repo)}"><span class="dot ${p.status}"></span>${esc(p.name)}</button>`;
+
+let current = null;
+function openBranch(p){
+  current = p;
+  $('treeView').hidden = true; $('branchView').hidden = false;
+  $('bName').textContent = p.name;
+  $('bBadge').className = 'badge ' + p.status;
+  $('bBadge').innerHTML = `<span class="dot ${p.status}"></span>${STATUS[p.status]}`;
+  $('bGh').href = `https://github.com/${encodeURIComponent(OWNER)}/${encodeURIComponent(p.repo)}`;
+  $('bGhText').textContent = p.repo;
+
+  const parent = byRepo(p.parent), kids = PROGRAMS.filter(k => k.parent === p.repo);
+  $('seed').innerHTML = `
+    <p class="kicker">SEED · 기획서</p>
+    ${p.hasSeed && p.plan ? `
+    <p class="date">${fmtDate(toTime(p.start))} · 개발 전에 쓴 기획</p>
+    <h3>한 문장 요약</h3><p>${esc(p.plan.summary)}</p>
+    <h3>핵심 기능</h3><ul>${p.plan.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+    ${p.plan.url ? `<a class="planlink" href="${esc(p.plan.url)}" rel="noopener">기획서 전체 보기 ↗</a>`
+                 : '<p class="none" style="margin-top:14px">기획서 링크는 5단계에서 실제 데이터로 들어가요</p>'}`
+    : `<div class="noseed"><b>씨앗이 없어요</b>
+       <span>이 프로그램은 기획서(씨앗 v0.0.0.0) 없이 시작했어요. 기획서를 쓰고 Claude에게 “씨앗 만들어줘”라고 하면 여기에 요약이 들어와요.</span></div>`}
+    <h3>갈라져 나온 곳</h3><div class="rel">${parent ? chip(parent) : '<span class="none">ORIGIN에서 바로 나왔어요</span>'}</div>
+    <h3>이어진 가지</h3><div class="rel">${kids.length ? kids.map(chip).join('') : '<span class="none">아직 없어요</span>'}</div>`;
+  pan = null;                   // 새 프로그램이면 처음 위치(최신 버전이 보이게)부터
+  drawBranch();
+  scrollTo(0, 0);
+}
+
+function drawBranch(){
+  const p = current; if (!p) return;
+  const fig = $('bfig'), svg = $('branch');
+
+  // 1) 버전 정리: 메인 / 곁가지
+  const all = p.versions.filter(v => v[0] !== '0.0.0.0').map(([tag, date, o = {}]) => {
+    const m = tag.match(/^([\d.]+)-(.+)\.(\d+)$/);
+    return m ? {tag, date, o, main:false, base:m[1], br:m[2], no:+m[3]} : {tag, date, o, main:true};
+  }).sort((a, b) => toTime(a.date) - toTime(b.date));
+  let prevMain = '0.0.0.0';
+  all.forEach(q => {
+    if (q.main){ q.kind = kindOf(prevMain, q.tag); prevMain = q.tag; }
+    else q.kind = q.o.add?.length ? 'feature' : q.o.imp?.length ? 'improve' : 'fix';
+  });
+  const n = all.length;
+  const H = Math.max(fig.clientHeight, 380);
+  const x0 = 56, padR = 80;
+  const gap = n ? Math.min(150, Math.max(84, (fig.clientWidth - x0 - padR) / n)) : 0;
+  all.forEach((q, i) => q.x = x0 + gap * (i + 1));
+  shown = all;
+  const W = Math.max(fig.clientWidth, x0 + gap * n + padR);
+  const yM = H * .5;                                       // 메인 가지 높이
+
+  // 2) 곁가지 묶기 + 자리(위/아래 줄) 배정
+  const mainAt = tag => tag === '0.0.0.0' ? {x:x0} : all.find(q => q.main && q.tag === tag);
+  const brs = [];
+  all.filter(q => !q.main).forEach(q => {
+    let b = brs.find(b => b.name === q.br);
+    if (!b) brs.push(b = {name:q.br, base:q.base, pts:[]});
+    b.pts.push(q);
+  });
+  const lanes = [];                                        // lanes[k] = 이미 쓴 x 구간들
+  const ORDER = [-1, 1, -2, 2, -3, 3];
+  brs.forEach(b => {
+    b.from = mainAt(b.base) || {x:b.pts[0].x - gap};
+    b.into = all.find(q => q.main && (q.o.merges || []).includes(b.name));
+    b.last = b.pts.at(-1);
+    b.state = b.into ? 'merged' : b.last.o.abandoned ? 'abandoned' : 'open';
+    const x1 = b.from.x, x2 = b.into ? b.into.x : b.last.x + 40;
+    const lane = ORDER.find(k => !(lanes[k] || []).some(([s, e]) => x1 < e + 20 && x2 > s - 20)) ?? 3;
+    (lanes[lane] ||= []).push([x1, x2]);
+    b.y = yM + lane * 78; b.up = lane < 0;
+    b.pts.forEach(q => { q.y = b.y; q.up = b.up; });
+  });
+  all.filter(q => q.main).forEach(q => q.y = yM);
+
+  // 3) 선 그리기
+  const curve = (ax, ay, bx, by) => { const mx = (ax + bx) / 2; return `C${mx},${ay} ${mx},${by} ${bx},${by}`; };
+  let lines = '';
+  const mains = all.filter(q => q.main);
+  let px = x0;
+  mains.forEach((q, i) => {
+    const w = 7 - 3.5 * i / Math.max(mains.length - 1, 1);
+    const noSeedSeg = i === 0 && !(p.hasSeed && p.plan);    // 씨앗이 없으면 첫 구간은 점선
+    lines += `<line x1="${px}" y1="${yM}" x2="${q.x}" y2="${yM}" stroke="var(--branch)" stroke-width="${noSeedSeg ? 3 : w.toFixed(1)}" stroke-linecap="round"${noSeedSeg ? ' stroke-dasharray="2 7" opacity=".6"' : ''}/>`;
+    px = q.x;
+  });
+  let labels = '';
+  brs.forEach(b => {
+    const f = b.pts[0];
+    let d = `M${b.from.x},${yM} ${curve(b.from.x, yM, f.x, b.y)}`;
+    b.pts.slice(1).forEach(q => d += ` L${q.x},${b.y}`);
+    if (b.into) d += ` L${b.into.x - gap * .9},${b.y} ${curve(b.into.x - gap * .9, b.y, b.into.x, yM)}`;
+    lines += `<path d="${d}" fill="none" stroke="var(--branch)" stroke-width="3" stroke-linecap="round" opacity="${b.state === 'abandoned' ? .55 : .9}"/>`;
+    const lx = b.last.x;
+    if (b.state === 'abandoned')                           // 포기: 짧게 뻗다 × 로 끝
+      lines += `<line x1="${lx}" y1="${b.y}" x2="${lx + 26}" y2="${b.y}" stroke="var(--branch)" stroke-width="3" opacity=".55" stroke-linecap="round"/>
+        <path d="M${lx + 30},${b.y - 6} l12,12 M${lx + 42},${b.y - 6} l-12,12" stroke="#b0443a" stroke-width="2.2" stroke-linecap="round"/>`;
+    if (b.state === 'open')                                // 진행 중: 점선으로 이어짐
+      lines += `<line x1="${lx}" y1="${b.y}" x2="${lx + 44}" y2="${b.y}" stroke="var(--branch)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`;
+    const tag = {merged:'합쳐짐', abandoned:'포기', open:'진행 중'}[b.state];
+    labels += `<text class="brlbl" x="${f.x}" y="${b.up ? b.y - 56 : b.y + 62}" text-anchor="middle">${esc(b.name)} · ${tag}</text>`;
+  });
+
+  // 4) 씨앗 + 구슬
+  const seed = p.hasSeed && p.plan
+    ? `<g class="vorb seedorb" tabindex="0" role="button" data-seed="1" aria-label="씨앗: 기획서">
+      <rect class="hit" x="${x0 - 30}" y="${yM - 22}" width="60" height="76"/>
+      <circle class="core" cx="${x0}" cy="${yM}" r="11" fill="#fff" stroke="var(--branch)" stroke-width="3"/>
+      <circle cx="${x0}" cy="${yM}" r="4" fill="var(--branch)" pointer-events="none"/>
+      <text class="seedlbl" x="${x0}" y="${yM + 32}">SEED</text>
+      <text class="vdate" x="${x0}" y="${yM + 48}">${fmtDate(toTime(p.start)).slice(5)}</text>
+    </g>`
+    : `<g class="vorb seedorb" tabindex="0" role="button" data-seed="1" aria-label="씨앗이 없어요">
+      <rect class="hit" x="${x0 - 30}" y="${yM - 22}" width="60" height="76"/>
+      <circle class="core" cx="${x0}" cy="${yM}" r="11" fill="#fff" stroke="#b8aca1" stroke-width="2" stroke-dasharray="3 4"/>
+      <text class="seedlbl" x="${x0}" y="${yM + 32}" style="fill:var(--mute)">SEED</text>
+      <text class="vdate" x="${x0}" y="${yM + 48}">없음</text>
+    </g>`;
+  // 계절 색: 기능 추가 = 벚꽃(봄), 개선 = 연초록(여름 잎), 버그 수정 = 흰 눈(겨울)
+  const FILL = {feature:'#f4b8c5', improve:'#c5e3a0', fix:'#ffffff'};
+  const RIM  = {feature:'#d98ea0', improve:'#8fbb63', fix:'#b8aca1'};
+  const orbs = all.map(q => {
+    const latest = q.main && q.tag === p.latest, r = latest ? 12 : q.main ? 8 : 7;
+    const name = q.main ? 'v' + q.tag : `${q.br} #${q.no}`;
+    return `<g class="vorb ${latest ? 'latest' : ''}" tabindex="0" role="button" data-v="${esc(q.tag)}"
+        aria-label="${esc(name)}, ${q.date}, ${KIND[q.kind]}${latest ? ', 최신' : ''}${q.main ? '' : ', 곁가지'}" aria-describedby="tip">
+      <rect class="hit" x="${q.x - 34}" y="${q.up ? q.y - 50 : q.y - 24}" width="68" height="74"/>
+      ${latest ? `<circle class="ring" cx="${q.x}" cy="${q.y}" r="${r}" fill="none" stroke="var(--branch)" stroke-width="2"/>` : ''}
+      <circle class="core" cx="${q.x}" cy="${q.y}" r="${r}" fill="${FILL[q.kind]}"
+        stroke="${latest ? 'var(--branch)' : RIM[q.kind]}" stroke-width="${latest ? 3 : 2.5}"/>
+      <text class="vlbl${q.main ? '' : ' side'}" x="${q.x}" y="${q.up ? q.y - r - 24 : q.y + r + 20}">${esc(name)}</text>
+      <text class="vdate" x="${q.x}" y="${q.up ? q.y - r - 10 : q.y + r + 36}">${fmtDate(toTime(q.date)).slice(5)}</text>
+    </g>`;
+  }).join('');
+
+  // 화면보다 넓으면 처음엔 최신 버전(오른쪽 끝)이 보이게, 그다음은 끌어서 옮긴 위치 유지
+  const vw = fig.clientWidth, vh = fig.clientHeight;
+  panBox = {cw:W, vw, vh};
+  if (!pan) pan = {x:Math.min(0, vw - W), y:0, home:true};
+  clampPan();
+  svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+  svg.innerHTML = `<g id="panG" transform="translate(${pan.x},${pan.y})">` + lines + labels + seed + orbs +
+    (n ? '' : `<text class="vdate" x="${x0 + 30}" y="${yM + 5}" text-anchor="start" style="font-size:14px">아직 씨앗만 있어요. 첫 버전을 기다리는 중이에요.</text>`) + '</g>';
+}
+
+// ---------- 끌어서 옮기기 ----------
+let pan = null, panBox = {cw:0, vw:0, vh:0}, drag = null;
+function clampPan(){                                       // 가지가 화면 밖으로 완전히 사라지지 않게
+  const {cw, vw, vh} = panBox;
+  pan.x = Math.min(vw * .6, Math.max(vw - cw - vw * .4, pan.x));
+  pan.y = Math.min(vh * .4, Math.max(-vh * .4, pan.y));
+}
+function applyPan(){
+  clampPan();
+  $('panG')?.setAttribute('transform', `translate(${pan.x},${pan.y})`);
+  $('recenter').hidden = !!pan.home;
+}
+$('branch').addEventListener('pointerdown', e => {
+  if (vorbOf(e) || e.button > 0) return;                   // 구슬 위에서는 끌지 않음
+  drag = {id:e.pointerId, sx:e.clientX, sy:e.clientY, px:pan.x, py:pan.y};
+  $('branch').setPointerCapture(e.pointerId);
+  $('branch').classList.add('dragging');
+  hideTip(true);
+});
+$('branch').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  pan.x = drag.px + e.clientX - drag.sx; pan.y = drag.py + e.clientY - drag.sy; pan.home = false;
+  applyPan();
+});
+const endDrag = e => { if (drag && e.pointerId === drag.id){ drag = null; $('branch').classList.remove('dragging'); } };
+$('branch').addEventListener('pointerup', endDrag);
+$('branch').addEventListener('pointercancel', endDrag);
+$('recenter').addEventListener('click', () => { pan = null; drawBranch(); $('recenter').hidden = true; });
+
+function closeBranch(){
+  current = null; hideTip(true);
+  $('branchView').hidden = true; $('treeView').hidden = false;
+  render();
+}
+
+// 주소 끝 #저장소이름 으로 화면 전환 (뒤로 가기 버튼도 동작)
+function route(){
+  const p = byRepo(decodeURIComponent(location.hash.slice(1)));
+  p ? openBranch(p) : closeBranch();
+}
+function go(repo){
+  if (location.hash.slice(1) === repo) route(); else location.hash = repo;
+}
+const openOrb = g => go(g.dataset.repo);
+$('back').addEventListener('click', () => {
+  history.replaceState(null, '', location.pathname + location.search); route();
+});
+$('seed').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+// ---------- 미리보기 상자 ----------
+let shown = [], tipFor = null, hideTimer;
+const SEASON = {feature:['#f4b8c5','#d98ea0'], improve:['#c5e3a0','#8fbb63'], fix:['#ffffff','#b8aca1']};
+const list = (t, a) => a?.length ? `<h4>${t}</h4><ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+function tipHTML(g){
+  const p = current;
+  if (g.dataset.seed && !(p.hasSeed && p.plan)) return `<div class="th"><i style="background:#fff;border:2px dashed #b8aca1"></i>SEED · 기획서</div>
+    <div>씨앗이 없어요</div><div class="meta" style="margin:4px 0 0">기획서 없이 시작한 프로그램이에요</div>`;
+  if (g.dataset.seed) return `<div class="th"><i style="background:#fff;border:2px solid var(--branch)"></i>SEED · 기획서</div>
+    <div class="meta">${fmtDate(toTime(p.start))} · 개발 전에 쓴 기획</div>
+    <div>${esc(p.plan.summary)}</div>${list('핵심 기능', p.plan.features)}`;
+  const q = shown.find(q => q.tag === g.dataset.v); if (!q) return '';
+  const [bg, rim] = SEASON[q.kind];
+  const title = q.main ? 'v' + q.tag : `${q.br} #${q.no}`;
+  const body = list('추가된 기능', q.o.add) + list('해결된 버그', q.o.fix) + list('개선', q.o.imp);
+  return `<div class="th"><i style="background:${bg};border:2px solid ${rim}"></i>${esc(title)}${q.tag === p.latest ? ' · 최신' : ''}</div>
+    <div class="meta">${fmtDate(toTime(q.date))} · ${KIND[q.kind]}${q.main ? '' : ` · ${esc(q.br)} 곁가지 (v${esc(q.base)}에서 갈라짐)`}</div>
+    ${body || '<div class="none">적힌 내용이 없어요</div>'}
+    ${q.o.merges?.length ? `<div class="note">합친 가지: ${q.o.merges.map(esc).join(', ')}</div>` : ''}
+    ${q.o.abandoned ? `<div class="note bad">포기: ${esc(q.o.abandoned)}</div>` : ''}`;
+}
+function showTip(g){
+  clearTimeout(hideTimer);
+  const tip = $('tip');
+  tip.innerHTML = tipHTML(g); tip.hidden = false; tipFor = g;
+  const c = g.querySelector('.core').getBoundingClientRect();
+  const w = tip.offsetWidth, h = tip.offsetHeight, cx = c.left + c.width / 2;
+  const left = Math.min(Math.max(12, cx - w / 2), innerWidth - w - 12);
+  const above = c.top - h - 14 > 70;                       // 위에 자리가 없으면 아래로
+  tip.className = 'tip ' + (above ? 'above' : 'below');
+  tip.style.left = left + scrollX + 'px';
+  tip.style.top = (above ? c.top - h - 12 : c.bottom + 12) + scrollY + 'px';
+  tip.style.setProperty('--ax', (cx - left) + 'px');
+}
+function hideTip(now){
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => { $('tip').hidden = true; tipFor = null; }, now ? 0 : 120);
+}
+const vorbOf = e => e.target.closest('.vorb');
+// 마우스: 올리면 뜨고, 내리면 사라짐 (상자 위로 옮겨 가도 유지)
+$('branch').addEventListener('pointerover', e => { if (e.pointerType === 'mouse'){ const g = vorbOf(e); if (g && g !== tipFor) showTip(g); } });
+$('branch').addEventListener('pointerout', e => {
+  if (e.pointerType !== 'mouse') return;
+  const g = vorbOf(e); if (g && !g.contains(e.relatedTarget)) hideTip();
+});
+$('tip').addEventListener('pointerenter', () => clearTimeout(hideTimer));
+$('tip').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+// 태블릿(터치): 누르면 뜨고, 다른 곳을 누르면 닫힘
+let wasOpen = false;
+$('branch').addEventListener('pointerdown', e => { wasOpen = !!vorbOf(e) && vorbOf(e) === tipFor; });
+$('branch').addEventListener('click', e => {
+  const g = vorbOf(e);
+  if (g) { wasOpen && e.pointerType !== 'mouse' ? hideTip(true) : showTip(g); e.stopPropagation(); }
+});
+document.addEventListener('click', e => { if (!e.target.closest('#tip, .vorb')) hideTip(true); });
+// 키보드: 초점이 가면 뜸
+$('branch').addEventListener('focusin', e => { const g = vorbOf(e); if (g && g.matches(':focus-visible')) showTip(g); });  // 키보드로 왔을 때만
+$('branch').addEventListener('focusout', () => hideTip());
+addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(true); });
+addEventListener('resize', () => hideTip(true));
+addEventListener('hashchange', route);
+const bRO = new ResizeObserver(drawBranch); bRO.observe($('bfig'));
+
+$('tree').addEventListener('click', e => { const g = e.target.closest('.orb'); if (g) openOrb(g); });
+$('tree').addEventListener('keydown', e => {
+  const g = e.target.closest('.orb');
+  if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openOrb(g); }
+});
+$('refresh').addEventListener('click', () => {
+  const b = $('refresh'); b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
+  summary(); current ? drawBranch() : render(); stamp(); toast('새로 불러왔어요 (지금은 가짜 데이터)');
+});
+
+const figRO = new ResizeObserver(() => { if (!current) render(); }); figRO.observe($('fig'));
+summary(); stamp(); route();
+}
+</script>
+</body>
+</html>
